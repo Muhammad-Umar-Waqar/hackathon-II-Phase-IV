@@ -57,7 +57,10 @@
       "Bash(cd D:\\\\GIAIC\\\\hackathon-2-phase-2\\\\hackathon-2-phase-2\\\\frontend:*)",
       "Bash(cd backend:*)",
       "WebSearch",
-      "Bash(head:*)"
+      "Bash(head:*)",
+      "Bash(docker:*)",
+      "Bash(DOCKER_BUILDKIT=0 docker build:*)",
+      "Bash(docker ps:*)"
     ]
   }
 }

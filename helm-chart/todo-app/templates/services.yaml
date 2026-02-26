@@ -1,0 +1,38 @@
+---
+# Backend Service (ClusterIP - internal only)
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Values.backend.name }}-service
+  namespace: {{ .Values.namespace }}
+  labels:
+    app: {{ .Values.backend.name }}
+spec:
+  type: {{ .Values.service.backend.type }}
+  selector:
+    app: {{ .Values.backend.name }}
+  ports:
+  - name: http
+    port: {{ .Values.service.backend.port }}
+    targetPort: {{ .Values.backend.port }}
+    protocol: TCP
+
+---
+# Frontend Service (NodePort - accessible from outside)
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Values.frontend.name }}-service
+  namespace: {{ .Values.namespace }}
+  labels:
+    app: {{ .Values.frontend.name }}
+spec:
+  type: {{ .Values.service.frontend.type }}
+  selector:
+    app: {{ .Values.frontend.name }}
+  ports:
+  - name: http
+    port: {{ .Values.service.frontend.port }}
+    targetPort: {{ .Values.frontend.port }}
+    nodePort: {{ .Values.service.frontend.nodePort }}
+    protocol: TCP

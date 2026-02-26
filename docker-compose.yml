@@ -1,0 +1,68 @@
+version: '3.8'
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: todo-backend:latest
+    container_name: todo-backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      - DATABASE_URL=postgresql://neondb_owner:npg_rM9kaQEf8UuT@ep-wispy-lake-a1ygpmrm-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require
+      - JWT_SECRET=your-super-secret-jwt-key-change-in-production
+      - BETTER_AUTH_SECRET=your-super-secret-better-auth-key-change-in-production
+      - JWT_ALGORITHM=HS256
+      - ACCESS_TOKEN_EXPIRE_MINUTES=30
+      - ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+      - PORT=8000
+      - HOST=0.0.0.0
+      - ENVIRONMENT=production
+      - CHAT_PROVIDER=openrouter
+      - OPEN_ROUTER_API_KEY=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
+      - OPEN_ROUTER_MODEL=arcee-ai/trinity-large-preview:free
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import requests; requests.get('http://localhost:8000/')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5s
+    networks:
+      - todo-network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: todo-frontend:latest
+    container_name: todo-frontend
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    environment:
+      - NEXT_PUBLIC_API_BASE_URL=http://backend:8000
+      - BETTER_AUTH_SECRET=your-super-secret-better-auth-key-change-in-production
+      - DATABASE_URL=postgresql://neondb_owner:npg_rM9kaQEf8UuT@ep-wispy-lake-a1ygpmrm-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require
+      - NODE_ENV=production
+      - PORT=3000
+      - HOSTNAME=0.0.0.0
+    depends_on:
+      - backend
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000', (r) => {if (r.statusCode !== 200) throw new Error(r.statusCode)})"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5s
+    networks:
+      - todo-network
+
+networks:
+  todo-network:
+    driver: bridge

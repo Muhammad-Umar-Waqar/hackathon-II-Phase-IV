@@ -1,0 +1,38 @@
+---
+# Backend Service (ClusterIP - internal only)
+apiVersion: v1
+kind: Service
+metadata:
+  name: todo-backend-service
+  namespace: todo-app
+  labels:
+    app: todo-backend
+spec:
+  type: ClusterIP
+  selector:
+    app: todo-backend
+  ports:
+  - name: http
+    port: 8000
+    targetPort: 8000
+    protocol: TCP
+
+---
+# Frontend Service (NodePort - accessible from outside)
+apiVersion: v1
+kind: Service
+metadata:
+  name: todo-frontend-service
+  namespace: todo-app
+  labels:
+    app: todo-frontend
+spec:
+  type: NodePort
+  selector:
+    app: todo-frontend
+  ports:
+  - name: http
+    port: 80
+    targetPort: 3000
+    nodePort: 30080
+    protocol: TCP

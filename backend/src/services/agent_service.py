@@ -2,6 +2,10 @@ from typing import List, Dict, Any, Optional
 import os
 import json
 from ..utils.logger import logger, log_agent_invocation, log_agent_response, log_agent_error
+from ..services.task_service import TaskService
+from ..models.task import TaskCreate
+from sqlmodel import Session
+from ..database import get_db
 
 
 class AgentService:
@@ -14,23 +18,24 @@ class AgentService:
         self.gemini_client = None
         self.openai_client = None
 
-        # Try to initialize Gemini
-        gemini_key = os.getenv("GEMINI_API_KEY")
-        if gemini_key:
-            try:
-                from google import genai
-                self.gemini_client = genai.Client(api_key=gemini_key)
+        # Try to initialize Gemini (only if it's the selected provider)
+        if self.provider == "gemini":
+            gemini_key = os.getenv("GEMINI_API_KEY")
+            if gemini_key:
+                try:
+                    from google import genai
+                    self.gemini_client = genai.Client(api_key=gemini_key)
 
-                print("Available models:")
-                for model in self.gemini_client.models.list():  # iterate directly
-                    print("-", model.name)
-# GEMINI_API_KEY=AIzaSyAtee1ZLlyvaILuTOE7EcRIoZAA1SqLllE
+                    print("Available models:")
+                    for model in self.gemini_client.models.list():  # iterate directly
+                        print("-", model.name)
 
-                self.gemini_model_name = os.getenv("GEMINI_MODEL", "gemini-2.0-flash-lite")
-                logger.info(f"Gemini client initialized successfully with model: {self.gemini_model_name} and {gemini_key}")
-            except Exception as e:
-                logger.error(f"Failed to initialize Gemini: {e}")
-                raise Exception(f"Gemini initialization failed: {e}")
+                    self.gemini_model_name = os.getenv("GEMINI_MODEL", "gemini-2.0-flash-lite")
+                    logger.info(f"Gemini client initialized successfully with model: {self.gemini_model_name}")
+                except Exception as e:
+                    logger.error(f"Failed to initialize Gemini: {e}")
+                    # Don't raise - allow app to start without Gemini
+                    self.gemini_client = None
 
         # Initialize OpenAI
         if self.provider == "openai":
@@ -271,6 +276,129 @@ Be friendly, concise, and helpful."""
                 ]
             )
         ]
+
+    def execute_tool_call(self, db: Session, tool_call: Dict[str, Any], user_id: str) -> Dict[str, Any]:
+        """
+        Execute a tool call and return the result
+        
+        Args:
+            db: Database session
+            tool_call: Dictionary with 'tool', 'parameters', 'requires_confirmation'
+            user_id: User ID from JWT token
+            
+        Returns:
+            Dictionary with success status and result/error
+        """
+        tool_name = tool_call.get("tool")
+        params = tool_call.get("parameters", {})
+        
+        logger.info(f"Executing tool: {tool_name} with params: {params}")
+        
+        try:
+            if tool_name == "add_task":
+                # Create new task
+                task_data = TaskCreate(
+                    title=params.get("title", "Untitled Task"),
+                    description=params.get("description", ""),
+                    status="pending"
+                )
+                created_task = TaskService.create_task(db, task_data, user_id)
+                return {
+                    "success": True,
+                    "tool": tool_name,
+                    "result": f"Task created successfully: '{created_task.title}' (ID: {created_task.id})"
+                }
+                
+            elif tool_name == "update_task":
+                # Update existing task
+                from ..models.task import TaskUpdate
+                task_id = int(params.get("task_id", 0))
+                update_data = TaskUpdate()
+                if "title" in params:
+                    update_data.title = params["title"]
+                if "description" in params:
+                    update_data.description = params["description"]
+                if "status" in params:
+                    update_data.status = params["status"]
+                    
+                updated_task = TaskService.update_task(db, task_id, update_data, user_id)
+                if updated_task:
+                    return {
+                        "success": True,
+                        "tool": tool_name,
+                        "result": f"Task '{updated_task.title}' updated successfully"
+                    }
+                else:
+                    return {
+                        "success": False,
+                        "tool": tool_name,
+                        "error": f"Task {task_id} not found"
+                    }
+                    
+            elif tool_name == "complete_task":
+                # Mark task as completed
+                task_id = int(params.get("task_id", 0))
+                from ..models.task import TaskUpdate
+                update_data = TaskUpdate(status="completed")
+                completed_task = TaskService.update_task(db, task_id, update_data, user_id)
+                if completed_task:
+                    return {
+                        "success": True,
+                        "tool": tool_name,
+                        "result": f"Task '{completed_task.title}' marked as completed"
+                    }
+                else:
+                    return {
+                        "success": False,
+                        "tool": tool_name,
+                        "error": f"Task {task_id} not found"
+                    }
+                    
+            elif tool_name == "delete_task":
+                # Delete task
+                task_id = int(params.get("task_id", 0))
+                success = TaskService.delete_task(db, task_id, user_id)
+                if success:
+                    return {
+                        "success": True,
+                        "tool": tool_name,
+                        "result": f"Task {task_id} deleted successfully"
+                    }
+                else:
+                    return {
+                        "success": False,
+                        "tool": tool_name,
+                        "error": f"Task {task_id} not found"
+                    }
+                    
+            elif tool_name == "list_tasks":
+                # List tasks
+                status_filter = params.get("status")
+                tasks = TaskService.get_tasks_for_user(db, user_id)
+                if status_filter:
+                    tasks = [t for t in tasks if t.status == status_filter]
+                    
+                task_list = "\n".join([f"- {t.title} (ID: {t.id}, Status: {t.status})" for t in tasks])
+                return {
+                    "success": True,
+                    "tool": tool_name,
+                    "result": f"Your tasks:\n{task_list}" if task_list else "No tasks found"
+                }
+                
+            else:
+                return {
+                    "success": False,
+                    "tool": tool_name,
+                    "error": f"Unknown tool: {tool_name}"
+                }
+                
+        except Exception as e:
+            logger.error(f"Error executing tool {tool_name}: {str(e)}")
+            return {
+                "success": False,
+                "tool": tool_name,
+                "error": str(e)
+            }
 
     def process_message(
         self,

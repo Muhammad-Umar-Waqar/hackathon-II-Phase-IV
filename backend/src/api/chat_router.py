@@ -114,6 +114,21 @@ async def send_chat_message(
             user_id=user_id
         )
 
+        # Execute tool calls if any
+        tool_results = []
+        if agent_response.get("tool_calls"):
+            for tool_call in agent_response["tool_calls"]:
+                # Skip if requires confirmation (user needs to confirm first)
+                if tool_call.get("requires_confirmation", False):
+                    continue
+                    
+                # Execute the tool call
+                result = agent_service.execute_tool_call(db, tool_call, user_id)
+                tool_results.append(result)
+                
+                # Log the execution
+                logger.info(f"Tool executed: {tool_call.get('tool')} - {result}")
+
         # Save agent response
         assistant_message = MessageService.create_message(
             db=db,
@@ -127,13 +142,24 @@ async def send_chat_message(
         # Update conversation timestamp
         ConversationService.update_conversation_timestamp(db, conversation.id)
 
-        # Return response
-        return {
+        # Build response with tool execution results
+        response_data = {
             "conversation_id": conversation.id,
             "message_id": assistant_message.id,
             "response": agent_response["response"],
             "tool_calls": agent_response.get("tool_calls", [])
         }
+        
+        # Add tool results if any were executed
+        if tool_results:
+            response_data["tool_results"] = tool_results
+            # Append tool execution results to the response message
+            results_text = "\n\n".join([r.get("result", r.get("error")) for r in tool_results])
+            if results_text:
+                response_data["execution_summary"] = results_text
+
+        # Return response
+        return response_data
 
     except HTTPException:
         raise

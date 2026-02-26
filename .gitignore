@@ -373,3 +373,24 @@ logs/
 .Trashes
 ehthumbs.db
 Thumbs.db
+
+# Documentation files (keep only README.md and essential docs)
+*.md
+!README.md
+!PHASE_IV_KUBERNETES.md
+!DOCKER_SETUP.md
+!DEPLOYMENT.md
+!COMMANDS.md
+!TROUBLESHOOTING_BETTER_AUTH.md
+
+# Temporary and backup files
+*.bak
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+
+# Build artifacts
+*.orig
+*.rej

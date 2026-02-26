@@ -1,0 +1,65 @@
+# Default values for todo-app
+# This is a YAML-formatted file
+
+namespace: todo-app
+
+# Backend configuration
+backend:
+  name: todo-backend
+  image:
+    repository: todo-backend
+    tag: latest
+    pullPolicy: IfNotPresent
+  replicas: 2
+  port: 8000
+  resources:
+    requests:
+      memory: "256Mi"
+      cpu: "250m"
+    limits:
+      memory: "512Mi"
+      cpu: "500m"
+  env:
+    jwtSecret: "your-super-secret-jwt-key-change-in-production"
+    betterAuthSecret: "your-super-secret-better-auth-key-change-in-production"
+    allowedOrigins: "http://localhost:3000,http://todo-frontend:3000"
+
+# Frontend configuration
+frontend:
+  name: todo-frontend
+  image:
+    repository: todo-frontend
+    tag: latest
+    pullPolicy: IfNotPresent
+  replicas: 2
+  port: 3000
+  resources:
+    requests:
+      memory: "256Mi"
+      cpu: "250m"
+    limits:
+      memory: "512Mi"
+      cpu: "500m"
+  env:
+    apiBaseUrl: "http://todo-backend-service:8000"
+
+# Database configuration (Neon Serverless PostgreSQL)
+database:
+  url: "postgresql://neondb_owner:npg_rM9kaQEf8UuT@ep-wispy-lake-a1ygpmrm-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
+
+# Service configuration
+service:
+  backend:
+    type: ClusterIP
+    port: 8000
+  frontend:
+    type: NodePort
+    port: 80
+    nodePort: 30080
+
+# Health check configuration
+healthCheck:
+  initialDelaySeconds: 30
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 3
